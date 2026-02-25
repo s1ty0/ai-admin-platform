@@ -1,0 +1,19 @@
+{
+  "menu": {
+    "dashboard": "Dashboard",
+    "users": "User Management",
+    "aiChat": "AI Assistant",
+    "settings": "Settings"
+  },
+  "login": {
+    "title": "System Login",
+    "username": "Username",
+    "password": "Password",
+    "button": "Login"
+  },
+  "dashboard": {
+    "totalUsers": "Total Users",
+    "totalOrders": "Total Orders",
+    "totalRevenue": "Total Revenue"
+  }
+}

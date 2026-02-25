@@ -4,6 +4,7 @@ import { Layout, Input, Button, List, Card, Space, Spin, message, FloatButton } 
 import { SendOutlined, FileTextOutlined, MailOutlined, BulbOutlined } from '@ant-design/icons';
 import { streamChat } from '../../services/aiService';
 import type { Message } from '../../services/aiService';
+import { theme } from 'antd'; // 引入 theme
 
 const { Sider, Content } = Layout;
 const { TextArea } = Input;
@@ -18,6 +19,8 @@ const AIChat: React.FC = () => {
 
   // 用于自动滚动到底部的 ref
   const chatBoxRef = useRef<HTMLDivElement>(null);
+  const { token } = theme.useToken(); // 获取当前主题 token
+
 
   // 监听消息变化，自动滚动到底部
   useEffect(() => {
@@ -72,16 +75,16 @@ const AIChat: React.FC = () => {
   };
 
   return (
-    <Layout style={{ height: 'calc(100vh - 112px)', background: '#fff' }}>
+    <Layout style={{ height: 'calc(100vh - 112px)', background: token.colorBgContainer }}>
       {/* 左侧会话列表 */}
-      <Sider width={260} theme="light" style={{ borderRight: '1px solid #f0f0f0' }}>
+      <Sider width={260} theme="light" style={{ borderRight: `1px solid ${token.colorBorder}` }}>
         <div style={{ padding: '16px' }}>
           <Button type="primary" block>新建对话</Button>
         </div>
         <List
           dataSource={['运营助手对话']}
           renderItem={() => (
-            <List.Item style={{ padding: '12px 16px', cursor: 'pointer', background: '#e6f4ff' }}>
+            <List.Item style={{ padding: '12px 16px', cursor: 'pointer', background: token.colorBgContainer }}>
               <Space>
                 <BulbOutlined />
                 <span>运营助手对话</span>
@@ -96,7 +99,8 @@ const AIChat: React.FC = () => {
         {/* 消息显示区域 */}
         <div 
           ref={chatBoxRef}
-          style={{ flex: 1, padding: '24px', overflowY: 'auto', background: '#fafafa' }}
+          style={{ flex: 1, padding: '24px', overflowY: 'auto', background: token.colorBgLayout // 使用 token 的布局背景色 
+          }}
         >
           {messages.map((msg, index) => (
             <div 
@@ -111,10 +115,12 @@ const AIChat: React.FC = () => {
                 style={{ 
                   display: 'inline-block', 
                   maxWidth: '70%',
-                  background: msg.role === 'user' ? '#1890ff' : '#fff',
-                  color: msg.role === 'user' ? '#fff' : '#333',
+                  background: msg.role === 'user' ? token.colorPrimary : token.colorBgContainer,
+                  color: msg.role === 'user' ? token.colorTextLightSolid : token.colorText,
                   borderRadius: '12px',
-                  textAlign: 'left'
+                  textAlign: 'left',
+                  // 深色模式下可能需要加个边框区分
+                  border: msg.role === 'assistant' ? `1px solid ${token.colorBorderSecondary}` : 'none'
                 }}
               >
                 {/* 如果是 AI 消息且正在加载且内容为空，显示 loading 光标 */}
@@ -131,7 +137,7 @@ const AIChat: React.FC = () => {
         </div>
 
         {/* 底部输入区域 */}
-        <div style={{ padding: '16px', borderTop: '1px solid #f0f0f0', background: '#fff' }}>
+        <div style={{ padding: '16px', borderTop: '1px solid #f0f0f0', background: token.colorBgContainer }}>
           {/* 快捷模板按钮 */}
           <Space style={{ marginBottom: '12px' }}>
             <Button icon={<FileTextOutlined />} onClick={() => handleTemplate('report')}>生成周报</Button>

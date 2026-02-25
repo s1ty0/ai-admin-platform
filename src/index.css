@@ -8,3 +8,26 @@ body {
   padding: 0;
   min-height: 100vh;
 }
+
+/* 默认浅色模式 */
+.ant-layout-sider-trigger {
+  background-color: transparent !important;
+  color: #000000 !important;
+  border-top: 1px solid #f0f0f0;
+}
+.ant-layout-sider-trigger svg {
+  fill: #000000 !important;
+  color: #000000 !important;
+}
+
+/* 🔥 深色模式专属修正 */
+.my-dark-sider .ant-layout-sider-trigger {
+  background-color: transparent !important; /* 或者 #001529 */
+  color: #ffffff !important; /* 强制白色文字 */
+  border-top: 1px solid #002140 !important;
+}
+
+.my-dark-sider .ant-layout-sider-trigger svg {
+  fill: #ffffff !important; /* 强制白色图标 */
+  color: #ffffff !important;
+}

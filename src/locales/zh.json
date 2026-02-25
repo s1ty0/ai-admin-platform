@@ -1,0 +1,19 @@
+{
+  "menu": {
+    "dashboard": "数据看板",
+    "users": "用户管理",
+    "aiChat": "AI 助手",
+    "settings": "系统设置"
+  },
+  "login": {
+    "title": "系统登录",
+    "username": "用户名",
+    "password": "密码",
+    "button": "登录"
+  },
+  "dashboard": {
+    "totalUsers": "用户总数",
+    "totalOrders": "订单总数",
+    "totalRevenue": "总收入"
+  }
+}
