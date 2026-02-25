@@ -1,25 +1,33 @@
 // src/components/MainLayout/index.tsx
 import React, { useState } from 'react'
-import { Layout, Menu, theme } from 'antd'
+import { Dropdown, Layout, Menu, theme, Avatar } from 'antd'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import {
-    DashboardOutlined,
     UserOutlined,
     CommentOutlined,
     SettingOutlined,
     DashOutlined,
+    LogoutOutlined,
 } from '@ant-design/icons'
+import { useUserStore } from '../../stores/userStore'; // 引入 Store
+
 
 const { Header, Content, Sider } = Layout;
 const MainLayout: React.FC = () => {
     const [collapsed, setCollapsed] = useState(false);
     const navigate = useNavigate();
     const location = useLocation();
+    const { logout, userInfo } = useUserStore(); // 获取退出方法
     
     // Ant Design 主题 token，用于处理颜色等样式
     const {
         token: { colorBgContainer },
     } = theme.useToken();
+
+    const handleLogout = () => {
+    logout(); // 清空 token
+    navigate('/login'); // 跳转登录页
+  };
 
     // 菜单配置：key 对应路由路径
     const menuItems = [
@@ -44,6 +52,15 @@ const MainLayout: React.FC = () => {
             label: '系统设置',
         },
     ];
+
+    const userMenuItems = [
+    {
+      key: 'logout',
+      icon: <LogoutOutlined />,
+      label: '退出登录',
+      onClick: handleLogout,
+    },
+  ];
     
     return (
         <Layout style={{ minHeight: '100vh' }}>
@@ -77,14 +94,18 @@ const MainLayout: React.FC = () => {
             {/* 右侧布局 */}
             <Layout>
                 {/* 顶部导航栏 */}
-                <Header>
+                <Header style={{ padding: 0, background: colorBgContainer }}>
                     <div style={{
                         textAlign: 'right',
                         paddingRight: '20px',
-                        cursor: 'pointer'
                     }}>
                         {/* 这里后续放用户头像和退出登录 */}
-                        <span>管理员</span>
+                        <Dropdown menu={{ items: userMenuItems }} placement="bottomRight">
+                            <div style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                                <Avatar icon={<UserOutlined />} />
+                                <span>{userInfo?.username || '管理员'}</span>
+                            </div>
+                        </Dropdown>
                     </div>
                 </Header>
 

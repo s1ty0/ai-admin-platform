@@ -1,6 +1,7 @@
 // src/router/index.tsx
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import MainLayout from '../components/MainLayout';
+import AuthRoute from '../components/AuthRoute'; // 引入守卫组件
 import Dashboard from '../pages/Dashboard';
 import Users from '../pages/Users';
 import AIChat from '../pages/AIChat';
@@ -13,7 +14,12 @@ const router = createBrowserRouter([
   },
   {
     path: '/',
-    element: <MainLayout />,
+    element: (
+      // 这里使用 AuthRoute 包裹 MainLayout
+      <AuthRoute>
+        <MainLayout />
+      </AuthRoute>
+    ),
     children: [
       {
         // 默认路由重定向
