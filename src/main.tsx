@@ -1,11 +1,11 @@
-// src/main.tsx
-import React from 'react'
-import ReactDOM from 'react-dom/client'
-import './index.css' // 引入全局样式
-import './i18n'; // 仅需引入即可
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import './index.css';
+import './i18n';
+import App from './App';
 
-// 引入 Ant Design 的中文语言包
-import App from './App'
+// 初始化性能监控（自动采集 Web Vitals）
+import './utils/performance';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
