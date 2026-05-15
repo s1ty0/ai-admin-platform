@@ -19,12 +19,23 @@ import { useGlobalStore } from '../../stores/globalStore';
 import NotificationBell from '../NotificationBell';
 
 const { Header, Content, Sider } = Layout;
+
+/** 菜单项与权限码的映射 */
+const menuPermissionMap: Record<string, string> = {
+    '/dashboard': 'dashboard:view',
+    '/users': 'user:view',
+    '/ai-chat': 'ai:chat',
+    '/data-analysis': 'analysis:view',
+    '/operations-report': 'analysis:view',
+    '/settings': 'settings:view',
+};
+
 const MainLayout: React.FC = () => {
     const { t, i18n } = useTranslation();
     const [collapsed, setCollapsed] = useState(false);
     const navigate = useNavigate();
     const location = useLocation();
-    const { logout, userInfo } = useUserStore();
+    const { logout, userInfo, permissions } = useUserStore();
     const { themeMode, toggleTheme, language, setLanguage } = useGlobalStore();
 
     const handleLogout = () => {
@@ -32,7 +43,7 @@ const MainLayout: React.FC = () => {
         navigate('/login');
     };
 
-    const menuItems = [
+    const allMenuItems = [
         { key: '/dashboard', icon: <DashboardOutlined />, label: t('menu.dashboard') },
         { key: '/users', icon: <UserOutlined />, label: t('menu.users') },
         { key: '/ai-chat', icon: <RobotOutlined />, label: t('menu.aiChat') },
@@ -40,6 +51,13 @@ const MainLayout: React.FC = () => {
         { key: '/operations-report', icon: <FileTextOutlined />, label: t('menu.operationsReport') },
         { key: '/settings', icon: <SettingOutlined />, label: t('menu.settings') },
     ];
+
+    // 根据权限码动态过滤菜单
+    const menuItems = allMenuItems.filter(item => {
+        const requiredPermission = menuPermissionMap[item.key];
+        if (!requiredPermission) return true; // 无权限要求的菜单项始终显示
+        return permissions.includes(requiredPermission);
+    });
 
     const langMenuItems = [
         { key: 'zh', label: '中文' },

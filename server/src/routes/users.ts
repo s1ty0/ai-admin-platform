@@ -2,7 +2,7 @@ import { Router } from 'express';
 import type { Response, NextFunction } from 'express';
 import bcrypt from 'bcryptjs';
 import { getDb } from '../config/database.js';
-import { authMiddleware, roleMiddleware } from '../middleware/auth.js';
+import { authMiddleware, permissionMiddleware } from '../middleware/auth.js';
 import type { AuthRequest } from '../types/index.js';
 
 const router: Router = Router();
@@ -62,7 +62,7 @@ router.get('/:id', (req: AuthRequest, res: Response, next: NextFunction) => {
   }
 });
 
-router.post('/', roleMiddleware('admin'), (req: AuthRequest, res: Response, next: NextFunction) => {
+router.post('/', permissionMiddleware('user:create'), (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const { username, password, email, role, status } = req.body as {
       username: string;
@@ -91,7 +91,7 @@ router.post('/', roleMiddleware('admin'), (req: AuthRequest, res: Response, next
   }
 });
 
-router.put('/:id', roleMiddleware('admin'), (req: AuthRequest, res: Response, next: NextFunction) => {
+router.put('/:id', permissionMiddleware('user:edit'), (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const { email, role, status } = req.body as { email?: string; role?: string; status?: string };
     const db = getDb();
@@ -106,7 +106,7 @@ router.put('/:id', roleMiddleware('admin'), (req: AuthRequest, res: Response, ne
   }
 });
 
-router.delete('/:id', roleMiddleware('admin'), (req: AuthRequest, res: Response, next: NextFunction) => {
+router.delete('/:id', permissionMiddleware('user:delete'), (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const db = getDb();
     const user = db.prepare('SELECT id FROM users WHERE id = ?').get(req.params.id);

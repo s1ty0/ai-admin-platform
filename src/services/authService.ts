@@ -12,6 +12,7 @@ export interface LoginResult {
     username: string;
     role: string;
     email: string;
+    permissions: string[];
   };
 }
 

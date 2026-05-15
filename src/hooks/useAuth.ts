@@ -1,20 +1,24 @@
-// src/hooks/useAuth.ts
 import { useUserStore } from '../stores/userStore';
 
-// 检查当前用户是否拥有某个权限码
-// 真实项目中，权限码通常由后端返回，这里我们简化处理
-export const usePermission = (permission: string) => {
-  const userInfo = useUserStore((state) => state.userInfo);
+/**
+ * 检查当前用户是否拥有指定权限码
+ * 权限码由后端 RBAC 系统返回，存储在 userStore.permissions 中
+ */
+export const usePermission = (code: string): boolean => {
+  return useUserStore((state) => state.permissions.includes(code));
+};
 
-  // 模拟权限逻辑：
-  // admin 拥有所有权限
-  // editor 只有查看权限，没有删除权限
-  // viewer 只有查看权限
-  if (userInfo?.role === 'admin') return true;
-  
-  if (permission === 'delete') {
-    return false; // 非 admin 不能删除
-  }
+/**
+ * 检查当前用户是否拥有任一权限码
+ */
+export const useAnyPermission = (...codes: string[]): boolean => {
+  const permissions = useUserStore((state) => state.permissions);
+  return codes.some(code => permissions.includes(code));
+};
 
-  return true;
+/**
+ * 获取当前用户的所有权限码
+ */
+export const usePermissions = (): string[] => {
+  return useUserStore((state) => state.permissions);
 };

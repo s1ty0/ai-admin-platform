@@ -16,6 +16,21 @@ export function initDatabase(): void {
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE IF NOT EXISTS permissions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      module TEXT NOT NULL,
+      description TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS role_permissions (
+      role TEXT NOT NULL,
+      permission_code TEXT NOT NULL,
+      PRIMARY KEY (role, permission_code),
+      FOREIGN KEY (permission_code) REFERENCES permissions(code)
+    );
+
     CREATE TABLE IF NOT EXISTS orders (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER,
@@ -58,6 +73,76 @@ export function initDatabase(): void {
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
   `);
+
+  // Seed permissions
+  const permCount = db.prepare('SELECT COUNT(*) as count FROM permissions').get() as { count: number };
+  if (permCount.count === 0) {
+    const insertPerm = db.prepare(
+      'INSERT INTO permissions (code, name, module, description) VALUES (?, ?, ?, ?)'
+    );
+    const permissions: [string, string, string, string][] = [
+      // Dashboard
+      ['dashboard:view', '查看仪表盘', 'dashboard', '查看仪表盘数据和图表'],
+      // Users
+      ['user:view', '查看用户', 'user', '查看用户列表和详情'],
+      ['user:create', '创建用户', 'user', '创建新用户'],
+      ['user:edit', '编辑用户', 'user', '编辑用户信息'],
+      ['user:delete', '删除用户', 'user', '删除用户'],
+      // Orders
+      ['order:view', '查看订单', 'order', '查看订单列表和详情'],
+      ['order:create', '创建订单', 'order', '创建新订单'],
+      ['order:edit', '编辑订单', 'order', '修改订单状态'],
+      ['order:delete', '删除订单', 'order', '删除订单'],
+      // AI
+      ['ai:chat', '使用AI对话', 'ai', '使用AI智能对话功能'],
+      ['ai:sql', '使用Text-to-SQL', 'ai', '使用自然语言查询数据库'],
+      ['ai:analysis', '使用AI分析', 'ai', '使用AI数据分析功能'],
+      ['ai:rag', '使用RAG检索', 'ai', '使用文档检索功能'],
+      // Data Analysis
+      ['analysis:view', '查看数据分析', 'analysis', '查看数据分析页面'],
+      ['analysis:export', '导出分析报告', 'analysis', '导出分析报告'],
+      // Documents
+      ['doc:view', '查看文档', 'document', '查看文档列表和内容'],
+      ['doc:create', '创建文档', 'document', '创建新文档'],
+      ['doc:edit', '编辑文档', 'document', '编辑文档内容'],
+      ['doc:delete', '删除文档', 'document', '删除文档'],
+      // Settings
+      ['settings:view', '查看设置', 'settings', '查看系统设置'],
+      ['settings:edit', '修改设置', 'settings', '修改系统设置'],
+    ];
+    for (const [code, name, module, description] of permissions) {
+      insertPerm.run(code, name, module, description);
+    }
+
+    // Seed role_permissions
+    const insertRolePerm = db.prepare(
+      'INSERT INTO role_permissions (role, permission_code) VALUES (?, ?)'
+    );
+
+    // Admin: all permissions
+    for (const [code] of permissions) {
+      insertRolePerm.run('admin', code);
+    }
+
+    // Editor: most permissions except user management and settings edit
+    const editorPerms = permissions
+      .filter(([code]) => !['user:create', 'user:delete', 'settings:edit'].includes(code))
+      .map(([code]) => code);
+    for (const code of editorPerms) {
+      insertRolePerm.run('editor', code);
+    }
+
+    // Viewer: read-only permissions
+    const viewerPerms = [
+      'dashboard:view', 'user:view', 'order:view', 'ai:chat',
+      'analysis:view', 'doc:view', 'settings:view',
+    ];
+    for (const code of viewerPerms) {
+      insertRolePerm.run('viewer', code);
+    }
+
+    console.log('[DB] Permissions seed data inserted');
+  }
 
   const userCount = db.prepare('SELECT COUNT(*) as count FROM users').get() as { count: number };
   if (userCount.count === 0) {

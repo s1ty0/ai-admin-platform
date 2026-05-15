@@ -19,6 +19,7 @@ const Login: React.FC = () => {
         id: res.userInfo.id,
         username: res.userInfo.username,
         role: res.userInfo.role,
+        permissions: res.userInfo.permissions,
       });
 
       message.success('登录成功！');

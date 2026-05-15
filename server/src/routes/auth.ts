@@ -33,6 +33,12 @@ router.post('/login', authLimiter, (req: AuthRequest, res: Response, next: NextF
 
     const token = generateToken({ id: user.id, username: user.username, role: user.role });
 
+    // 查询该角色的权限码列表
+    const permissions = db.prepare(
+      'SELECT permission_code FROM role_permissions WHERE role = ?'
+    ).all(user.role) as { permission_code: string }[];
+    const permissionCodes = permissions.map(p => p.permission_code);
+
     res.json({
       code: 200,
       data: {
@@ -42,6 +48,7 @@ router.post('/login', authLimiter, (req: AuthRequest, res: Response, next: NextF
           username: user.username,
           role: user.role,
           email: user.email,
+          permissions: permissionCodes,
         },
       },
     });
@@ -62,7 +69,12 @@ router.get('/profile', authMiddleware, (req: AuthRequest, res: Response, next: N
       return;
     }
 
-    res.json({ code: 200, data: user });
+    const permissions = db.prepare(
+      'SELECT permission_code FROM role_permissions WHERE role = ?'
+    ).all(user.role) as { permission_code: string }[];
+    const permissionCodes = permissions.map(p => p.permission_code);
+
+    res.json({ code: 200, data: { ...user, permissions: permissionCodes } });
   } catch (err) {
     next(err);
   }

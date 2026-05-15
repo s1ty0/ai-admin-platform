@@ -3,7 +3,7 @@ import { Table, Card, Button, Space, Tag, Popconfirm, message, Form, Input, Sele
 import type { ColumnsType, TablePaginationConfig } from 'antd/es/table';
 import { fetchUserList, deleteUser, createUser, updateUser } from '../../services/userService';
 import type { UserItem, UserQuery } from '../../services/userService';
-import { usePermission } from '../../hooks/useAuth';
+import Authorized from '../../components/Authorized';
 
 const Users: React.FC = () => {
   const [data, setData] = useState<UserItem[]>([]);
@@ -15,7 +15,6 @@ const Users: React.FC = () => {
 
   const [form] = Form.useForm();
   const [searchForm] = Form.useForm();
-  const hasDeletePermission = usePermission('delete');
 
   const fetchData = useCallback(async (params: UserQuery) => {
     setLoading(true);
@@ -112,8 +111,10 @@ const Users: React.FC = () => {
       width: 180,
       render: (_, record) => (
         <Space size="middle">
-          <Button type="link" size="small" onClick={() => handleEdit(record)}>编辑</Button>
-          {hasDeletePermission ? (
+          <Authorized permission="user:edit" fallback={<Button type="link" disabled size="small">编辑</Button>}>
+            <Button type="link" size="small" onClick={() => handleEdit(record)}>编辑</Button>
+          </Authorized>
+          <Authorized permission="user:delete" fallback={<Button type="link" disabled size="small">删除</Button>}>
             <Popconfirm
               title="确定删除该用户吗？"
               onConfirm={() => handleDelete(record.id)}
@@ -122,9 +123,7 @@ const Users: React.FC = () => {
             >
               <Button type="link" danger size="small">删除</Button>
             </Popconfirm>
-          ) : (
-            <Button type="link" disabled size="small">删除</Button>
-          )}
+          </Authorized>
         </Space>
       ),
     },
@@ -158,7 +157,9 @@ const Users: React.FC = () => {
           <Space>
             <Button type="primary" onClick={handleSearch}>搜索</Button>
             <Button onClick={handleReset}>重置</Button>
-            <Button type="primary" onClick={handleAdd}>新增用户</Button>
+            <Authorized permission="user:create">
+              <Button type="primary" onClick={handleAdd}>新增用户</Button>
+            </Authorized>
           </Space>
         </Form.Item>
       </Form>

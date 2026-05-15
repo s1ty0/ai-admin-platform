@@ -14,6 +14,7 @@ import dashboardRoutes from './routes/dashboard.js';
 import orderRoutes from './routes/orders.js';
 import documentRoutes from './routes/documents.js';
 import aiRoutes from './routes/ai.js';
+import permissionRoutes from './routes/permissions.js';
 
 const app = express();
 const server = createServer(app);
@@ -37,6 +38,7 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/permissions', permissionRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
