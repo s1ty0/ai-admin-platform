@@ -1,42 +1,20 @@
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Card, Row, Col, Statistic, Spin, Segmented } from 'antd';
 import { ArrowUpOutlined, ArrowDownOutlined, UserOutlined, ShoppingOutlined, DollarOutlined } from '@ant-design/icons';
 import ReactECharts from 'echarts-for-react';
 import * as echarts from 'echarts';
-import { getStatisticsData, getTrendData, getSourceDistribution, getOrderStats } from '../../services/dashboardService';
-import type { StatisticsData, TrendData, SourceDistribution, OrderStats } from '../../services/dashboardService';
+import { useStatistics, useTrend, useSourceDistribution, useOrderStats } from '../../hooks/queries';
 
-const Dashboard: React.FC = React.memo(() => {
-  const [loading, setLoading] = useState(true);
-  const [statData, setStatData] = useState<StatisticsData | null>(null);
-  const [trendData, setTrendData] = useState<TrendData | null>(null);
-  const [sourceData, setSourceData] = useState<SourceDistribution[]>([]);
-  const [orderStats, setOrderStats] = useState<OrderStats | null>(null);
+const Dashboard: React.FC = () => {
   const [trendDays, setTrendDays] = useState<number>(7);
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [stats, trend, source, orders] = await Promise.all([
-        getStatisticsData(),
-        getTrendData(trendDays),
-        getSourceDistribution(),
-        getOrderStats(),
-      ]);
-      setStatData(stats);
-      setTrendData(trend);
-      setSourceData(source);
-      setOrderStats(orders);
-    } catch {
-      // error handled by request interceptor
-    } finally {
-      setLoading(false);
-    }
-  }, [trendDays]);
+  // React Query — 每个数据源独立缓存，独立加载
+  const { data: statData, isLoading: statLoading } = useStatistics();
+  const { data: trendData, isLoading: trendLoading } = useTrend(trendDays);
+  const { data: sourceData, isLoading: sourceLoading } = useSourceDistribution();
+  const { data: orderStats, isLoading: orderLoading } = useOrderStats();
 
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+  const isLoading = statLoading || trendLoading || sourceLoading || orderLoading;
 
   const getLineOption = useMemo(() => {
     if (!trendData) return {};
@@ -89,7 +67,7 @@ const Dashboard: React.FC = React.memo(() => {
           name: '访问来源',
           type: 'pie',
           radius: '50%',
-          data: sourceData,
+          data: sourceData || [],
           emphasis: {
             itemStyle: {
               shadowBlur: 10,
@@ -131,7 +109,9 @@ const Dashboard: React.FC = React.memo(() => {
     };
   }, [orderStats]);
 
-  if (loading) return <Spin size="large" style={{ display: 'flex', justifyContent: 'center', marginTop: '100px' }} />;
+  if (isLoading && !statData) {
+    return <Spin size="large" style={{ display: 'flex', justifyContent: 'center', marginTop: '100px' }} />;
+  }
 
   return (
     <div>
@@ -195,12 +175,12 @@ const Dashboard: React.FC = React.memo(() => {
               />
             }
           >
-            <ReactECharts option={getLineOption} style={{ height: 350 }} />
+            {trendLoading ? <Spin /> : <ReactECharts option={getLineOption} style={{ height: 350 }} />}
           </Card>
         </Col>
         <Col xs={24} sm={24} md={8}>
           <Card>
-            <ReactECharts option={getPieOption} style={{ height: 350 }} />
+            {sourceLoading ? <Spin /> : <ReactECharts option={getPieOption} style={{ height: 350 }} />}
           </Card>
         </Col>
       </Row>
@@ -208,12 +188,12 @@ const Dashboard: React.FC = React.memo(() => {
       <Row gutter={[16, 16]}>
         <Col xs={24}>
           <Card>
-            <ReactECharts option={getOrderBarOption} style={{ height: 300 }} />
+            {orderLoading ? <Spin /> : <ReactECharts option={getOrderBarOption} style={{ height: 300 }} />}
           </Card>
         </Col>
       </Row>
     </div>
   );
-});
+};
 
 export default Dashboard;

@@ -1,14 +1,11 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { Table, Card, Button, Space, Tag, Popconfirm, message, Form, Input, Select, Modal } from 'antd';
+import React, { useState } from 'react';
+import { Table, Card, Button, Space, Tag, Popconfirm, Form, Input, Select, Modal } from 'antd';
 import type { ColumnsType, TablePaginationConfig } from 'antd/es/table';
-import { fetchUserList, deleteUser, createUser, updateUser } from '../../services/userService';
 import type { UserItem, UserQuery } from '../../services/userService';
+import { useUsers, useCreateUser, useUpdateUser, useDeleteUser } from '../../hooks/queries';
 import Authorized from '../../components/Authorized';
 
 const Users: React.FC = () => {
-  const [data, setData] = useState<UserItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [total, setTotal] = useState(0);
   const [queryParams, setQueryParams] = useState<UserQuery>({ page: 1, pageSize: 10 });
   const [modalVisible, setModalVisible] = useState(false);
   const [editingUser, setEditingUser] = useState<UserItem | null>(null);
@@ -16,23 +13,11 @@ const Users: React.FC = () => {
   const [form] = Form.useForm();
   const [searchForm] = Form.useForm();
 
-  const fetchData = useCallback(async (params: UserQuery) => {
-    setLoading(true);
-    try {
-      const res = await fetchUserList(params);
-      setData(res.list);
-      setTotal(res.total);
-    } catch {
-      // handled by interceptor
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void fetchData(queryParams);
-  }, [queryParams, fetchData]);
+  // React Query hooks
+  const { data, isLoading } = useUsers(queryParams);
+  const createMutation = useCreateUser();
+  const updateMutation = useUpdateUser();
+  const deleteMutation = useDeleteUser();
 
   const handleSearch = () => {
     const values = searchForm.getFieldsValue();
@@ -44,14 +29,8 @@ const Users: React.FC = () => {
     setQueryParams({ page: 1, pageSize: 10, username: undefined, status: undefined });
   };
 
-  const handleDelete = async (id: number) => {
-    try {
-      await deleteUser(id);
-      message.success('删除成功');
-      fetchData(queryParams);
-    } catch {
-      // handled
-    }
+  const handleDelete = (id: number) => {
+    deleteMutation.mutate(id);
   };
 
   const handleEdit = (record: UserItem) => {
@@ -70,14 +49,15 @@ const Users: React.FC = () => {
     try {
       const values = await form.validateFields();
       if (editingUser) {
-        await updateUser(editingUser.id, values);
-        message.success('更新成功');
+        updateMutation.mutate(
+          { id: editingUser.id, data: values },
+          { onSuccess: () => setModalVisible(false) }
+        );
       } else {
-        await createUser(values);
-        message.success('创建成功');
+        createMutation.mutate(values, {
+          onSuccess: () => setModalVisible(false),
+        });
       }
-      setModalVisible(false);
-      fetchData(queryParams);
     } catch {
       // validation error
     }
@@ -166,13 +146,13 @@ const Users: React.FC = () => {
 
       <Table
         columns={columns}
-        dataSource={data}
+        dataSource={data?.list}
         rowKey="id"
-        loading={loading}
+        loading={isLoading}
         pagination={{
           current: queryParams.page,
           pageSize: queryParams.pageSize,
-          total: total,
+          total: data?.total || 0,
           showSizeChanger: true,
           showTotal: (total) => `共 ${total} 条数据`,
         }}
@@ -183,6 +163,7 @@ const Users: React.FC = () => {
         title={editingUser ? '编辑用户' : '新增用户'}
         open={modalVisible}
         onOk={handleModalOk}
+        confirmLoading={createMutation.isPending || updateMutation.isPending}
         onCancel={() => setModalVisible(false)}
       >
         <Form form={form} layout="vertical">
