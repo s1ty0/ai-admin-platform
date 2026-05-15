@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  # 前端 — Nginx 静态服务
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # 后端 — Node.js Express
+  backend:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    ports:
+      - "3001:3001"
+    environment:
+      - PORT=3001
+      - JWT_SECRET=${JWT_SECRET:-ai-admin-secret-key}
+      - JWT_EXPIRES_IN=24h
+      - DB_PATH=/app/data/database.sqlite
+      - AI_GATEWAY_URL=http://ai-gateway:8000
+    volumes:
+      - server-data:/app/data
+    depends_on:
+      ai-gateway:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3001/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+
+  # AI 网关 — Python FastAPI
+  ai-gateway:
+    build:
+      context: ./ai-gateway
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - DIFY_API_URL=${DIFY_API_URL:-https://api.dify.ai/v1}
+      - DIFY_API_KEY=${DIFY_API_KEY:-}
+      - DIFY_CHAT_APP_KEY=${DIFY_CHAT_APP_KEY:-}
+      - DIFY_WORKFLOW_APP_KEY=${DIFY_WORKFLOW_APP_KEY:-}
+      - DIFY_RAG_APP_KEY=${DIFY_RAG_APP_KEY:-}
+      - ZHIPU_API_KEY=${ZHIPU_API_KEY:-}
+      - SQLITE_DB_PATH=/app/data/database.sqlite
+    volumes:
+      - server-data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+
+volumes:
+  server-data:
+    driver: local

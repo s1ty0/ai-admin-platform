@@ -31,6 +31,9 @@ ai-gateway/__pycache__
 ai-gateway/.venv
 ai-gateway/*.pyc
 
+# Docker
+server-data/
+
 # Environment
 .env
 server/.env
