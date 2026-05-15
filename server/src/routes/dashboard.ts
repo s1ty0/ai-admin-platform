@@ -14,7 +14,7 @@ router.get('/statistics', (req: AuthRequest, res: Response, next: NextFunction) 
 
     const totalUsers = (db.prepare('SELECT COUNT(*) as count FROM users').get() as { count: number }).count;
     const totalOrders = (db.prepare('SELECT COUNT(*) as count FROM orders').get() as { count: number }).count;
-    const totalRevenue = (db.prepare('SELECT COALESCE(SUM(amount), 0) as total FROM orders WHERE status = "completed"').get() as { total: number }).total;
+    const totalRevenue = (db.prepare("SELECT COALESCE(SUM(amount), 0) as total FROM orders WHERE status = 'completed'").get() as { total: number }).total;
     const lastMonthRevenue = (db.prepare(
       `SELECT COALESCE(SUM(amount), 0) as total FROM orders 
        WHERE status = 'completed' AND created_at >= date('now', '-60 days') AND created_at < date('now', '-30 days')`
