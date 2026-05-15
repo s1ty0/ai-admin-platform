@@ -3,6 +3,7 @@ import type { Response, NextFunction } from 'express';
 import bcrypt from 'bcryptjs';
 import { getDb } from '../config/database.js';
 import { authMiddleware, permissionMiddleware } from '../middleware/auth.js';
+import { sendNotification } from '../services/websocket.js';
 import type { AuthRequest } from '../types/index.js';
 
 const router: Router = Router();
@@ -86,6 +87,14 @@ router.post('/', permissionMiddleware('user:create'), (req: AuthRequest, res: Re
     ).run(username, hashedPassword, email || null, role || 'viewer', status || 'active');
 
     res.json({ code: 200, data: { id: result.lastInsertRowid }, message: '创建成功' });
+
+    // 通知管理员
+    sendNotification({
+      role: 'admin',
+      title: '新用户创建',
+      content: `用户 ${username} 已被创建`,
+      level: 'success',
+    });
   } catch (err) {
     next(err);
   }
