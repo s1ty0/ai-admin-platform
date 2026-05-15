@@ -42,16 +42,19 @@ router.post('/chat', aiLimiter, async (req: AuthRequest, res: Response, next: Ne
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
 
-    const reader = response.body as unknown as NodeJS.ReadableStream;
-    reader.on('data', (chunk: Buffer) => {
+    // Node.js fetch 返回 Web ReadableStream，需要用 Readable.fromWeb 转换
+    const { Readable } = await import('stream');
+    const nodeStream = Readable.fromWeb(response.body as import('stream/web').ReadableStream);
+
+    nodeStream.on('data', (chunk: Buffer) => {
       res.write(chunk);
     });
 
-    reader.on('end', () => {
+    nodeStream.on('end', () => {
       res.end();
     });
 
-    reader.on('error', (err: Error) => {
+    nodeStream.on('error', (err: Error) => {
       console.error('[AI Proxy] Stream error:', err.message);
       res.end();
     });
