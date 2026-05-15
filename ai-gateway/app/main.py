@@ -10,6 +10,7 @@ from app.config import settings
 from app.services.dify_client import dify_chat_stream, zhipu_chat_stream, dify_rag_query
 from app.services.text_to_sql import text_to_sql, generate_sql_optimization
 from app.services.analysis import generate_analysis_report
+from app.services.provider_chain import chat_with_fallback, estimate_tokens
 
 app = FastAPI(
     title="AI Gateway",
@@ -84,18 +85,15 @@ async def health():
 
 @app.post("/api/ai/chat")
 async def chat(req: ChatRequest):
-    use_dify = bool(settings.dify_chat_app_key or settings.dify_api_key)
-
     messages_raw = [{"role": m.role, "content": m.content} for m in req.messages]
+
+    # 估算输入 token
+    input_tokens = sum(estimate_tokens(m.content) for m in req.messages)
 
     async def stream_generator():
         try:
-            if use_dify:
-                async for chunk in dify_chat_stream(messages_raw, str(req.user_id), req.session_id):
-                    yield f"data: {chunk}\n\n"
-            else:
-                async for chunk in zhipu_chat_stream(messages_raw):
-                    yield f"data: {chunk}\n\n"
+            async for chunk in chat_with_fallback(messages_raw, str(req.user_id), req.session_id):
+                yield f"data: {chunk}\n\n"
             yield "data: [DONE]\n\n"
         except Exception as e:
             error_data = json.dumps({"error": str(e)})
@@ -108,6 +106,7 @@ async def chat(req: ChatRequest):
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",
+            "X-Input-Tokens": str(input_tokens),
         },
     )
 

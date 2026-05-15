@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Layout, Input, Button, List, Card, Space, Spin, message, Popconfirm, Empty, Tabs } from 'antd';
-import { SendOutlined, FileTextOutlined, MailOutlined, BulbOutlined, DeleteOutlined, PlusOutlined, MessageOutlined, SearchOutlined, CodeOutlined } from '@ant-design/icons';
+import { SendOutlined, FileTextOutlined, MailOutlined, BulbOutlined, DeleteOutlined, PlusOutlined, MessageOutlined, SearchOutlined, CodeOutlined, StopOutlined } from '@ant-design/icons';
 import { streamChat, textToSql } from '../../services/aiService';
 import type { TextToSqlResult } from '../../services/aiService';
 import { theme } from 'antd';
@@ -16,6 +16,7 @@ const AIChat: React.FC = () => {
   const [activeTab, setActiveTab] = useState('chat');
   const [sqlResult, setSqlResult] = useState<TextToSqlResult | null>(null);
   const [sqlLoading, setSqlLoading] = useState(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const {
     sessions,
@@ -66,21 +67,40 @@ const AIChat: React.FC = () => {
       timestamp: Date.now(),
     });
 
+    // 创建 AbortController 用于中断
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     try {
       let fullContent = '';
       const historyForAPI = currentSession.messages.slice(-10).map(m => ({ role: m.role, content: m.content }));
 
-      await streamChat([...historyForAPI, { role: 'user', content: userMessage.content }], (text) => {
-        fullContent += text;
-        updateLastMessage(fullContent);
+      await streamChat({
+        messages: [...historyForAPI, { role: 'user', content: userMessage.content }],
+        onMessage: (text) => {
+          fullContent += text;
+          updateLastMessage(fullContent);
+        },
+        signal: controller.signal,
       });
-    } catch {
-      message.error('AI 响应出错');
-      updateLastMessage('抱歉，发生了错误，请重试。');
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        // 用户主动中断，不显示错误
+        message.info('已停止生成');
+      } else {
+        message.error('AI 响应出错');
+        updateLastMessage('抱歉，发生了错误，请重试。');
+      }
     } finally {
       setLoading(false);
+      abortControllerRef.current = null;
     }
   }, [inputValue, loading, currentSession, addMessageToCurrentSession, updateLastMessage]);
+
+  /** 中断当前 AI 生成 */
+  const handleStop = useCallback(() => {
+    abortControllerRef.current?.abort();
+  }, []);
 
   const handleTextToSql = useCallback(async () => {
     if (!inputValue.trim()) {
@@ -168,6 +188,11 @@ const AIChat: React.FC = () => {
             <Button type="primary" icon={<SendOutlined />} onClick={handleSend} loading={loading} style={{ height: 'auto' }}>
               发送
             </Button>
+            {loading && (
+              <Button danger icon={<StopOutlined />} onClick={handleStop} style={{ height: 'auto' }}>
+                停止
+              </Button>
+            )}
           </div>
         </div>
       </>

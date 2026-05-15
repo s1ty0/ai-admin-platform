@@ -5,11 +5,36 @@ export interface Message {
   content: string;
 }
 
+export interface StreamChatOptions {
+  messages: Message[];
+  onMessage: (text: string) => void;
+  onError?: (error: Error) => void;
+  onDone?: () => void;
+  sessionId?: string;
+  signal?: AbortSignal;
+}
+
+/**
+ * 流式 AI 对话 — 支持 AbortController 中断
+ *
+ * 用法:
+ * const controller = new AbortController();
+ * streamChat({ messages, onMessage, signal: controller.signal });
+ * // 取消: controller.abort();
+ */
 export const streamChat = async (
-  messages: Message[],
-  onMessage: (text: string) => void,
+  messagesOrOptions: Message[] | StreamChatOptions,
+  onMessage?: (text: string) => void,
   sessionId?: string
-) => {
+): Promise<void> => {
+  // 兼容旧的调用方式
+  let options: StreamChatOptions;
+  if (Array.isArray(messagesOrOptions)) {
+    options = { messages: messagesOrOptions, onMessage: onMessage!, sessionId };
+  } else {
+    options = messagesOrOptions;
+  }
+
   const token = useUserStore.getState().token;
 
   const response = await fetch('/api/ai/chat', {
@@ -19,14 +44,17 @@ export const streamChat = async (
       'Authorization': `Bearer ${token}`,
     },
     body: JSON.stringify({
-      messages,
+      messages: options.messages,
       user_id: 'current',
-      session_id: sessionId,
+      session_id: options.sessionId,
     }),
+    signal: options.signal,
   });
 
   if (!response.ok) {
-    throw new Error(`HTTP error! status: ${response.status}`);
+    const error = new Error(`AI 服务错误: ${response.status}`);
+    options.onError?.(error);
+    throw error;
   }
 
   const reader = response.body?.getReader();
@@ -34,38 +62,52 @@ export const streamChat = async (
 
   if (!reader) throw new Error('Response body is null');
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
+  try {
+    let buffer = '';
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
 
-    const chunk = decoder.decode(value);
-    const lines = chunk.split('\n').filter(line => line.trim().startsWith('data:'));
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      // 保留最后一个可能不完整的行
+      buffer = lines.pop() || '';
 
-    for (const line of lines) {
-      const jsonStr = line.replace('data:', '').trim();
-      if (jsonStr === '[DONE]') continue;
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
 
-      try {
-        const data = JSON.parse(jsonStr);
+        const jsonStr = trimmed.slice(5).trim();
+        if (jsonStr === '[DONE]') continue;
 
-        if (data.error) {
-          throw new Error(data.error);
-        }
+        try {
+          const data = JSON.parse(jsonStr);
 
-        if (data.answer !== undefined) {
-          onMessage(data.answer);
-        } else {
-          const content = data.choices?.[0]?.delta?.content || '';
-          if (content) {
-            onMessage(content);
+          if (data.error) {
+            const error = new Error(data.error);
+            options.onError?.(error);
+            throw error;
           }
-        }
-      } catch (e) {
-        if (e instanceof Error && e.message !== 'Unexpected token') {
+
+          // 兼容 Dify 和 OpenAI 格式
+          if (data.answer !== undefined) {
+            options.onMessage(data.answer);
+          } else {
+            const content = data.choices?.[0]?.delta?.content || '';
+            if (content) {
+              options.onMessage(content);
+            }
+          }
+        } catch (e) {
+          // 忽略 JSON 解析错误（可能是不完整的 chunk）
+          if (e instanceof SyntaxError) continue;
           throw e;
         }
       }
     }
+  } finally {
+    reader.releaseLock();
+    options.onDone?.();
   }
 };
 
