@@ -1,11 +1,16 @@
-// src/router/index.tsx
 import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { lazy } from 'react';
 import MainLayout from '../components/MainLayout';
-import AuthRoute from '../components/AuthRoute'; // 引入守卫组件
-import Dashboard from '../pages/Dashboard';
-import Users from '../pages/Users';
-import AIChat from '../pages/AIChat';
+import AuthRoute from '../components/AuthRoute';
+import LazyLoad from '../components/LazyLoad';
 import Login from '../pages/Login';
+import Dashboard from '../pages/Dashboard';
+
+const Users = lazy(() => import('../pages/Users'));
+const AIChat = lazy(() => import('../pages/AIChat'));
+const DataAnalysis = lazy(() => import('../pages/DataAnalysis'));
+const OperationsReport = lazy(() => import('../pages/OperationsReport'));
+const Settings = lazy(() => import('../pages/Settings'));
 
 const router = createBrowserRouter([
   {
@@ -15,16 +20,14 @@ const router = createBrowserRouter([
   {
     path: '/',
     element: (
-      // 这里使用 AuthRoute 包裹 MainLayout
       <AuthRoute>
         <MainLayout />
       </AuthRoute>
     ),
     children: [
       {
-        // 默认路由重定向
         index: true,
-        element: <Navigate to="/login" replace />,
+        element: <Navigate to="/dashboard" replace />,
       },
       {
         path: 'dashboard',
@@ -32,13 +35,24 @@ const router = createBrowserRouter([
       },
       {
         path: 'users',
-        element: <Users />,
+        element: <LazyLoad><Users /></LazyLoad>,
       },
       {
         path: 'ai-chat',
-        element: <AIChat />,
+        element: <LazyLoad><AIChat /></LazyLoad>,
       },
-
+      {
+        path: 'data-analysis',
+        element: <LazyLoad><DataAnalysis /></LazyLoad>,
+      },
+      {
+        path: 'operations-report',
+        element: <LazyLoad><OperationsReport /></LazyLoad>,
+      },
+      {
+        path: 'settings',
+        element: <LazyLoad><Settings /></LazyLoad>,
+      },
     ],
   },
 ]);

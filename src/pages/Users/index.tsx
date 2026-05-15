@@ -1,89 +1,103 @@
-// src/pages/Users/index.tsx
-import React, { useEffect, useState } from 'react';
-import { Table, Card, Button, Space, Tag, Popconfirm, message, Form, Input, Select } from 'antd';
+import React, { useEffect, useState, useCallback } from 'react';
+import { Table, Card, Button, Space, Tag, Popconfirm, message, Form, Input, Select, Modal } from 'antd';
 import type { ColumnsType, TablePaginationConfig } from 'antd/es/table';
-import { fetchUserList, deleteUser } from '../../services/userService';
+import { fetchUserList, deleteUser, createUser, updateUser } from '../../services/userService';
+import type { UserItem, UserQuery } from '../../services/userService';
 import { usePermission } from '../../hooks/useAuth';
 
-// 定义用户数据类型
-interface UserType {
-  id: number;
-  username: string;
-  email: string;
-  role: string;
-  status: string;
-  createdAt: string;
-}
-
-// 定义查询参数类型
-interface ParamsType {
-  page: number;
-  pageSize: number;
-  username?: string;
-  status?: string;
-}
-
 const Users: React.FC = () => {
-  const [data, setData] = useState<UserType[]>([]);
+  const [data, setData] = useState<UserItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [total, setTotal] = useState(0);
-  const [queryParams, setQueryParams] = useState<ParamsType>({ page: 1, pageSize: 10 });
-  
-  const [form] = Form.useForm();
-  const hasDeletePermission = usePermission('delete'); // 获取删除权限
+  const [queryParams, setQueryParams] = useState<UserQuery>({ page: 1, pageSize: 10 });
+  const [modalVisible, setModalVisible] = useState(false);
+  const [editingUser, setEditingUser] = useState<UserItem | null>(null);
 
-  // 获取数据函数
-  const fetchData = async (params: ParamsType) => {
+  const [form] = Form.useForm();
+  const [searchForm] = Form.useForm();
+  const hasDeletePermission = usePermission('delete');
+
+  const fetchData = useCallback(async (params: UserQuery) => {
     setLoading(true);
     try {
-      // @ts-ignore 忽略类型检查简化演示
-      const res: any = await fetchUserList(params);
+      const res = await fetchUserList(params);
       setData(res.list);
       setTotal(res.total);
+    } catch {
+      // handled by interceptor
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  // 初始化加载
   useEffect(() => {
-    fetchData(queryParams);
-  }, [queryParams]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void fetchData(queryParams);
+  }, [queryParams, fetchData]);
 
-  // 搜索事件
   const handleSearch = () => {
-    const values = form.getFieldsValue();
-    setQueryParams({ ...queryParams, ...values, page: 1 }); // 搜索时重置页码为1
+    const values = searchForm.getFieldsValue();
+    setQueryParams({ ...queryParams, ...values, page: 1 });
   };
 
-  // 重置事件
   const handleReset = () => {
-    form.resetFields();
+    searchForm.resetFields();
     setQueryParams({ page: 1, pageSize: 10, username: undefined, status: undefined });
   };
 
-  // 删除事件
   const handleDelete = async (id: number) => {
-    await deleteUser(id);
-    message.success('删除成功');
-    fetchData(queryParams); // 刷新当前页
+    try {
+      await deleteUser(id);
+      message.success('删除成功');
+      fetchData(queryParams);
+    } catch {
+      // handled
+    }
   };
 
-  // 表格列定义
-  const columns: ColumnsType<UserType> = [
+  const handleEdit = (record: UserItem) => {
+    setEditingUser(record);
+    form.setFieldsValue(record);
+    setModalVisible(true);
+  };
+
+  const handleAdd = () => {
+    setEditingUser(null);
+    form.resetFields();
+    setModalVisible(true);
+  };
+
+  const handleModalOk = async () => {
+    try {
+      const values = await form.validateFields();
+      if (editingUser) {
+        await updateUser(editingUser.id, values);
+        message.success('更新成功');
+      } else {
+        await createUser(values);
+        message.success('创建成功');
+      }
+      setModalVisible(false);
+      fetchData(queryParams);
+    } catch {
+      // validation error
+    }
+  };
+
+  const columns: ColumnsType<UserItem> = [
     { title: 'ID', dataIndex: 'id', width: 60 },
     { title: '用户名', dataIndex: 'username', width: 120 },
     { title: '邮箱', dataIndex: 'email' },
-    { 
-      title: '角色', 
+    {
+      title: '角色',
       dataIndex: 'role',
       render: (role) => {
         const colorMap: Record<string, string> = { admin: 'red', editor: 'blue', viewer: 'green' };
         return <Tag color={colorMap[role]}>{role.toUpperCase()}</Tag>;
       }
     },
-    { 
-      title: '状态', 
+    {
+      title: '状态',
       dataIndex: 'status',
       render: (status) => (
         <Tag color={status === 'active' ? 'success' : 'warning'}>
@@ -91,16 +105,14 @@ const Users: React.FC = () => {
         </Tag>
       )
     },
-    { title: '注册时间', dataIndex: 'createdAt', width: 120 },
+    { title: '注册时间', dataIndex: 'created_at', width: 120 },
     {
       title: '操作',
       key: 'action',
-      width: 150,
+      width: 180,
       render: (_, record) => (
         <Space size="middle">
-          <Button type="link" size="small">编辑</Button>
-          
-          {/* 权限控制核心：如果没有权限，按钮不显示或禁用 */}
+          <Button type="link" size="small" onClick={() => handleEdit(record)}>编辑</Button>
           {hasDeletePermission ? (
             <Popconfirm
               title="确定删除该用户吗？"
@@ -118,7 +130,6 @@ const Users: React.FC = () => {
     },
   ];
 
-  // 分页变化处理
   const handleTableChange = (pagination: TablePaginationConfig) => {
     setQueryParams({
       ...queryParams,
@@ -129,12 +140,7 @@ const Users: React.FC = () => {
 
   return (
     <Card>
-      {/* 搜索区域 */}
-      <Form 
-        form={form} 
-        layout="inline" 
-        style={{ marginBottom: 16 }}
-      >
+      <Form form={searchForm} layout="inline" style={{ marginBottom: 16 }}>
         <Form.Item name="username">
           <Input placeholder="请输入用户名" />
         </Form.Item>
@@ -152,11 +158,11 @@ const Users: React.FC = () => {
           <Space>
             <Button type="primary" onClick={handleSearch}>搜索</Button>
             <Button onClick={handleReset}>重置</Button>
+            <Button type="primary" onClick={handleAdd}>新增用户</Button>
           </Space>
         </Form.Item>
       </Form>
 
-      {/* 表格区域 */}
       <Table
         columns={columns}
         dataSource={data}
@@ -171,6 +177,40 @@ const Users: React.FC = () => {
         }}
         onChange={handleTableChange}
       />
+
+      <Modal
+        title={editingUser ? '编辑用户' : '新增用户'}
+        open={modalVisible}
+        onOk={handleModalOk}
+        onCancel={() => setModalVisible(false)}
+      >
+        <Form form={form} layout="vertical">
+          <Form.Item name="username" label="用户名" rules={[{ required: true, message: '请输入用户名' }]}>
+            <Input disabled={!!editingUser} />
+          </Form.Item>
+          {!editingUser && (
+            <Form.Item name="password" label="密码" rules={[{ required: true, message: '请输入密码' }]}>
+              <Input.Password />
+            </Form.Item>
+          )}
+          <Form.Item name="email" label="邮箱">
+            <Input />
+          </Form.Item>
+          <Form.Item name="role" label="角色" rules={[{ required: true }]}>
+            <Select options={[
+              { value: 'admin', label: '管理员' },
+              { value: 'editor', label: '编辑者' },
+              { value: 'viewer', label: '查看者' },
+            ]} />
+          </Form.Item>
+          <Form.Item name="status" label="状态" rules={[{ required: true }]}>
+            <Select options={[
+              { value: 'active', label: '正常' },
+              { value: 'inactive', label: '禁用' },
+            ]} />
+          </Form.Item>
+        </Form>
+      </Modal>
     </Card>
   );
 };

@@ -3,7 +3,9 @@
     "dashboard": "数据看板",
     "users": "用户管理",
     "aiChat": "AI 助手",
-    "settings": "系统设置"
+    "settings": "系统设置",
+    "dataAnalysis": "数据分析",
+    "operationsReport": "运营报告"
   },
   "login": {
     "title": "系统登录",
@@ -15,5 +17,18 @@
     "totalUsers": "用户总数",
     "totalOrders": "订单总数",
     "totalRevenue": "总收入"
+  },
+  "common": {
+    "search": "搜索",
+    "reset": "重置",
+    "add": "新增",
+    "edit": "编辑",
+    "delete": "删除",
+    "save": "保存",
+    "cancel": "取消",
+    "confirm": "确认",
+    "loading": "加载中",
+    "success": "操作成功",
+    "error": "操作失败"
   }
 }

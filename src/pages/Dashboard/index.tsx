@@ -1,75 +1,85 @@
-// src/pages/Dashboard/index.tsx
-import React, { useEffect, useState } from 'react';
-import { Card, Row, Col, Statistic, Spin } from 'antd';
-import { ArrowUpOutlined, ArrowDownOutlined, UserOutlined, ShoppingOutlined, DollarOutlined, RiseOutlined } from '@ant-design/icons';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import { Card, Row, Col, Statistic, Spin, Segmented } from 'antd';
+import { ArrowUpOutlined, ArrowDownOutlined, UserOutlined, ShoppingOutlined, DollarOutlined } from '@ant-design/icons';
 import ReactECharts from 'echarts-for-react';
-import * as echarts from 'echarts'; // 引入 ECharts 核心
-import { getLineChartData, getPieChartData, getStatisticsData } from '../../services/dashboardService';
+import * as echarts from 'echarts';
+import { getStatisticsData, getTrendData, getSourceDistribution, getOrderStats } from '../../services/dashboardService';
+import type { StatisticsData, TrendData, SourceDistribution, OrderStats } from '../../services/dashboardService';
 
-
-// 定义数据类型
-interface StatData {
-  totalUsers: number;
-  totalOrders: number;
-  totalRevenue: number;
-  growthRate: number;
-}
-
-const Dashboard: React.FC = () => {
+const Dashboard: React.FC = React.memo(() => {
   const [loading, setLoading] = useState(true);
+  const [statData, setStatData] = useState<StatisticsData | null>(null);
+  const [trendData, setTrendData] = useState<TrendData | null>(null);
+  const [sourceData, setSourceData] = useState<SourceDistribution[]>([]);
+  const [orderStats, setOrderStats] = useState<OrderStats | null>(null);
+  const [trendDays, setTrendDays] = useState<number>(7);
 
-  // 状态数据
-  const [statData, setStatData] = useState<StatData | null>(null);
-  const [lineData, setLineData] = useState<{ dates: string[], values: number[] } | null>(null);
-  const [pieData, setPieData] = useState<{ value: number, name: string }[]>([]);
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [stats, trend, source, orders] = await Promise.all([
+        getStatisticsData(),
+        getTrendData(trendDays),
+        getSourceDistribution(),
+        getOrderStats(),
+      ]);
+      setStatData(stats);
+      setTrendData(trend);
+      setSourceData(source);
+      setOrderStats(orders);
+    } catch {
+      // error handled by request interceptor
+    } finally {
+      setLoading(false);
+    }
+  }, [trendDays]);
 
-  // 初始化数据
   useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        // 并行请求所有数据
-        const [stats, line, pie] = await Promise.all([
-          getStatisticsData(),
-          getLineChartData(),
-          getPieChartData(),
-        ]);
-        setStatData(stats);
-        setLineData(line);
-        setPieData(pie);
-      } finally {
-        setLoading(false);
-      }
-    };
     fetchData();
-  }, []);
+  }, [fetchData]);
 
-  // ECharts 折线图配置
-  const getLineOption = () => {
-    if (!lineData) return {};
+  const getLineOption = useMemo(() => {
+    if (!trendData) return {};
     return {
-      title: { text: '近7天访问趋势', left: 'center' },
+      title: { text: `近${trendDays}天访问趋势`, left: 'center' },
       tooltip: { trigger: 'axis' },
-      xAxis: { type: 'category', data: lineData.dates },
+      legend: { data: ['页面浏览量', '独立访客'], top: 30 },
+      xAxis: { type: 'category', data: trendData.dates },
       yAxis: { type: 'value' },
-      series: [{
-        data: lineData.values,
-        type: 'line',
-        smooth: true,
-        areaStyle: { // 添加区域填充色
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(24, 144, 255, 0.5)' },
-            { offset: 1, color: 'rgba(24, 144, 255, 0.1)' },
-          ])
+      series: [
+        {
+          name: '页面浏览量',
+          data: trendData.pageViews,
+          type: 'line',
+          smooth: true,
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: 'rgba(24, 144, 255, 0.5)' },
+              { offset: 1, color: 'rgba(24, 144, 255, 0.1)' },
+            ])
+          },
+          lineStyle: { color: '#1890ff' },
+          itemStyle: { color: '#1890ff' },
         },
-        lineStyle: { color: '#1890ff' },
-        itemStyle: { color: '#1890ff' },
-      }]
+        {
+          name: '独立访客',
+          data: trendData.visitors,
+          type: 'line',
+          smooth: true,
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: 'rgba(82, 196, 26, 0.5)' },
+              { offset: 1, color: 'rgba(82, 196, 26, 0.1)' },
+            ])
+          },
+          lineStyle: { color: '#52c41a' },
+          itemStyle: { color: '#52c41a' },
+        },
+      ]
     };
-  };
+  }, [trendData, trendDays]);
 
-  // ECharts 饼图配置
-  const getPieOption = () => {
+  const getPieOption = useMemo(() => {
     return {
       title: { text: '用户来源分布', left: 'center' },
       tooltip: { trigger: 'item' },
@@ -79,7 +89,7 @@ const Dashboard: React.FC = () => {
           name: '访问来源',
           type: 'pie',
           radius: '50%',
-          data: pieData,
+          data: sourceData,
           emphasis: {
             itemStyle: {
               shadowBlur: 10,
@@ -90,50 +100,77 @@ const Dashboard: React.FC = () => {
         }
       ]
     };
-  };
+  }, [sourceData]);
+
+  const getOrderBarOption = useMemo(() => {
+    if (!orderStats) return {};
+    return {
+      title: { text: '订单状态分布', left: 'center' },
+      tooltip: { trigger: 'axis' },
+      xAxis: {
+        type: 'category',
+        data: orderStats.statusStats.map(s => {
+          const map: Record<string, string> = { pending: '待处理', completed: '已完成', cancelled: '已取消', refunded: '已退款' };
+          return map[s.status] || s.status;
+        }),
+      },
+      yAxis: { type: 'value' },
+      series: [
+        {
+          name: '订单数',
+          data: orderStats.statusStats.map(s => s.count),
+          type: 'bar',
+          itemStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: '#1890ff' },
+              { offset: 1, color: '#69c0ff' },
+            ])
+          },
+        },
+      ]
+    };
+  }, [orderStats]);
 
   if (loading) return <Spin size="large" style={{ display: 'flex', justifyContent: 'center', marginTop: '100px' }} />;
 
-
   return (
     <div>
-      {/* 1. 关键指标卡片区域 */}
       <Row gutter={[16, 16]} style={{ marginBottom: '16px' }}>
         <Col xs={24} sm={12} md={12} lg={6}>
           <Card hoverable>
-            <Statistic 
-              title="用户总数" 
-              value={statData?.totalUsers} 
-              prefix={<UserOutlined />} 
+            <Statistic
+              title="用户总数"
+              value={statData?.totalUsers}
+              prefix={<UserOutlined />}
               valueStyle={{ color: '#3f8600' }}
             />
           </Card>
         </Col>
         <Col xs={24} sm={12} md={12} lg={6}>
           <Card hoverable>
-            <Statistic 
-              title="订单总数" 
-              value={statData?.totalOrders} 
-              prefix={<ShoppingOutlined />} 
+            <Statistic
+              title="订单总数"
+              value={statData?.totalOrders}
+              prefix={<ShoppingOutlined />}
               valueStyle={{ color: '#1890ff' }}
             />
           </Card>
         </Col>
         <Col xs={24} sm={12} md={12} lg={6}>
           <Card hoverable>
-            <Statistic 
-              title="总收入 (元)" 
-              value={statData?.totalRevenue} 
-              prefix={<DollarOutlined />} 
-              precision={2} // 保留两位小数
+            <Statistic
+              title="总收入 (元)"
+              value={Number(statData?.totalRevenue || 0)}
+              prefix={<DollarOutlined />}
+              precision={2}
             />
           </Card>
         </Col>
         <Col xs={24} sm={12} md={12} lg={6}>
           <Card hoverable>
-            <Statistic 
-              title="增长率" 
-              value={Math.abs(statData?.growthRate || 0) * 100} 
+            <Statistic
+              title="增长率"
+              value={Math.abs((statData?.growthRate || 0) * 100)}
               precision={2}
               valueStyle={{ color: (statData?.growthRate || 0) >= 0 ? '#3f8600' : '#cf1322' }}
               prefix={(statData?.growthRate || 0) >= 0 ? <ArrowUpOutlined /> : <ArrowDownOutlined />}
@@ -143,21 +180,40 @@ const Dashboard: React.FC = () => {
         </Col>
       </Row>
 
-      {/* 2. 图表区域 */}
-      <Row gutter={[16, 16]}>
+      <Row gutter={[16, 16]} style={{ marginBottom: '16px' }}>
         <Col xs={24} sm={24} md={16}>
-          <Card>
-            <ReactECharts option={getLineOption()} />
+          <Card
+            extra={
+              <Segmented
+                options={[
+                  { label: '7天', value: 7 },
+                  { label: '14天', value: 14 },
+                  { label: '30天', value: 30 },
+                ]}
+                value={trendDays}
+                onChange={(val) => setTrendDays(val as number)}
+              />
+            }
+          >
+            <ReactECharts option={getLineOption} style={{ height: 350 }} />
           </Card>
         </Col>
         <Col xs={24} sm={24} md={8}>
           <Card>
-            <ReactECharts option={getPieOption()} />
+            <ReactECharts option={getPieOption} style={{ height: 350 }} />
+          </Card>
+        </Col>
+      </Row>
+
+      <Row gutter={[16, 16]}>
+        <Col xs={24}>
+          <Card>
+            <ReactECharts option={getOrderBarOption} style={{ height: 300 }} />
           </Card>
         </Col>
       </Row>
     </div>
   );
-};
+});
 
 export default Dashboard;

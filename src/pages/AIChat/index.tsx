@@ -1,57 +1,51 @@
-// src/pages/AIChat/index.tsx
-import React, { useState, useRef, useEffect } from 'react';
-import { Layout, Input, Button, List, Card, Space, Spin, message, FloatButton, Tooltip, Popconfirm, Empty} from 'antd';
-import { SendOutlined, FileTextOutlined, MailOutlined, BulbOutlined, DeleteOutlined, CloseOutlined, PlusOutlined, MessageOutlined } from '@ant-design/icons';
-import { streamChat } from '../../services/aiService';
-import { theme } from 'antd'; // 引入 theme
-import { useChatStore } from '../../stores/chatStore'; // 引入新的 Store
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { Layout, Input, Button, List, Card, Space, Spin, message, Popconfirm, Empty, Tabs } from 'antd';
+import { SendOutlined, FileTextOutlined, MailOutlined, BulbOutlined, DeleteOutlined, PlusOutlined, MessageOutlined, SearchOutlined, CodeOutlined } from '@ant-design/icons';
+import { streamChat, textToSql } from '../../services/aiService';
+import type { TextToSqlResult } from '../../services/aiService';
+import { theme } from 'antd';
+import { useChatStore } from '../../stores/chatStore';
 import type { Message } from '../../stores/chatStore';
 
 const { Sider, Content } = Layout;
 const { TextArea } = Input;
 
 const AIChat: React.FC = () => {
-  // 当前输入内容
   const [inputValue, setInputValue] = useState('');
-  // 是否正在加载
   const [loading, setLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState('chat');
+  const [sqlResult, setSqlResult] = useState<TextToSqlResult | null>(null);
+  const [sqlLoading, setSqlLoading] = useState(false);
 
-  // 从 Store 获取数据和方法
-  const { 
-    sessions, 
-    currentSessionId, 
-    createSession, 
-    deleteSession, 
+  const {
+    sessions,
+    currentSessionId,
+    createSession,
+    deleteSession,
     selectSession,
     addMessageToCurrentSession,
     updateLastMessage,
     getCurrentSession
   } = useChatStore();
 
-  // 获取当前激活的会话对象
   const currentSession = getCurrentSession();
-
-  // 用于自动滚动到底部的 ref
   const chatBoxRef = useRef<HTMLDivElement>(null);
-  const { token } = theme.useToken(); // 获取当前主题 token
+  const { token } = theme.useToken();
 
-  // 监听消息变化，自动滚动到底部
   useEffect(() => {
     chatBoxRef.current?.scrollTo(0, chatBoxRef.current.scrollHeight);
   }, [currentSession?.messages]);
 
-  // 初始化：如果没有会话，自动新建一个
   useEffect(() => {
     if (sessions.length === 0) {
       createSession();
     } else if (!currentSessionId) {
       selectSession(sessions[0].id);
     }
-  }, []);
+  }, [sessions, currentSessionId, createSession, selectSession]);
 
-  // 发送消息
-  const handleSend = async () => {
-    if (!inputValue.trim() || loading) return;
+  const handleSend = useCallback(async () => {
+    if (!inputValue.trim() || loading || !currentSession) return;
 
     const userMessage: Message = {
       id: Date.now().toString(),
@@ -59,13 +53,11 @@ const AIChat: React.FC = () => {
       content: inputValue,
       timestamp: Date.now(),
     };
-    
-    // 1. 添加用户消息
+
     addMessageToCurrentSession(userMessage);
     setInputValue('');
     setLoading(true);
 
-    // 2. 添加一个空的 AI 消息占位
     const aiMessageId = (Date.now() + 1).toString();
     addMessageToCurrentSession({
       id: aiMessageId,
@@ -76,52 +68,214 @@ const AIChat: React.FC = () => {
 
     try {
       let fullContent = '';
-      // 构造发送给 API 的历史记录（取最近 10 条作为上下文）
       const historyForAPI = currentSession.messages.slice(-10).map(m => ({ role: m.role, content: m.content }));
-      
-      // 3. 调用流式接口
+
       await streamChat([...historyForAPI, { role: 'user', content: userMessage.content }], (text) => {
         fullContent += text;
-        // 实时更新 Store 中的最后一条消息
         updateLastMessage(fullContent);
       });
-    } catch (error) {
+    } catch {
       message.error('AI 响应出错');
-      // 出错时也更新一下提示
       updateLastMessage('抱歉，发生了错误，请重试。');
     } finally {
       setLoading(false);
     }
-  };
+  }, [inputValue, loading, currentSession, addMessageToCurrentSession, updateLastMessage]);
 
-  // 快捷提示词模板
+  const handleTextToSql = useCallback(async () => {
+    if (!inputValue.trim()) {
+      message.warning('请输入查询问题');
+      return;
+    }
+
+    setSqlLoading(true);
+    try {
+      const result = await textToSql(inputValue);
+      setSqlResult(result);
+    } catch {
+      message.error('查询失败');
+    } finally {
+      setSqlLoading(false);
+    }
+  }, [inputValue]);
+
   const handleTemplate = (type: string) => {
     const templates: Record<string, string> = {
       report: '请帮我写一份本周的工作周报，包含项目进度、遇到的问题和下周计划。',
       email: '请帮我回复一封礼貌的商务邮件，告知对方我们已经收到了货物，预计下周付款。',
       idea: '我需要一个关于"宠物社交APP"的推广文案，请给出3个有创意的Slogan。',
+      sql: '查询最近7天的用户注册数量',
+      analysis: '分析近30天的运营数据趋势',
     };
     setInputValue(templates[type] || '');
   };
 
+  const renderChatArea = () => (
+    currentSession ? (
+      <>
+        <div
+          ref={chatBoxRef}
+          style={{ flex: 1, padding: '24px', overflowY: 'auto', background: token.colorBgContainer }}
+        >
+          {currentSession.messages.map((msg) => (
+            <div
+              key={msg.id}
+              style={{ marginBottom: '16px', textAlign: msg.role === 'user' ? 'right' : 'left' }}
+            >
+              <Card
+                size="small"
+                style={{
+                  display: 'inline-block',
+                  maxWidth: '70%',
+                  background: msg.role === 'user' ? token.colorPrimary : token.colorBgContainer,
+                  color: msg.role === 'user' ? '#fff' : token.colorText,
+                  borderRadius: '12px',
+                  textAlign: 'left'
+                }}
+              >
+                {msg.role === 'assistant' && loading && !msg.content ? (
+                  <Spin size="small" />
+                ) : (
+                  <pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontFamily: 'inherit' }}>
+                    {msg.content}
+                  </pre>
+                )}
+              </Card>
+            </div>
+          ))}
+        </div>
+
+        <div style={{ padding: '16px', borderTop: `1px solid ${token.colorBorder}`, background: token.colorBgContainer }}>
+          <Space style={{ marginBottom: '12px' }}>
+            <Button icon={<FileTextOutlined />} onClick={() => handleTemplate('report')}>生成周报</Button>
+            <Button icon={<MailOutlined />} onClick={() => handleTemplate('email')}>邮件回复</Button>
+            <Button icon={<BulbOutlined />} onClick={() => handleTemplate('idea')}>文案创意</Button>
+            <Button icon={<CodeOutlined />} onClick={() => handleTemplate('sql')}>SQL查询</Button>
+          </Space>
+          <div style={{ display: 'flex', gap: '12px' }}>
+            <TextArea
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              placeholder="请输入..."
+              autoSize={{ minRows: 2, maxRows: 4 }}
+              onPressEnter={(e) => {
+                if (!e.shiftKey) {
+                  e.preventDefault();
+                  handleSend();
+                }
+              }}
+            />
+            <Button type="primary" icon={<SendOutlined />} onClick={handleSend} loading={loading} style={{ height: 'auto' }}>
+              发送
+            </Button>
+          </div>
+        </div>
+      </>
+    ) : (
+      <div style={{ flex: 1, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+        <Empty description="请选择或创建一个对话" />
+      </div>
+    )
+  );
+
+  const renderSqlQuery = () => (
+    <div style={{ flex: 1, padding: '24px', overflowY: 'auto' }}>
+      <Card title="自然语言查询 (Text-to-SQL)" style={{ marginBottom: 16 }}>
+        <p style={{ color: token.colorTextSecondary }}>
+          用自然语言描述你想查询的数据，AI将自动生成SQL语句并执行查询。
+        </p>
+        <div style={{ display: 'flex', gap: '12px', marginBottom: 16 }}>
+          <TextArea
+            value={inputValue}
+            onChange={(e) => setInputValue(e.target.value)}
+            placeholder="例如：查询最近7天的用户注册数量"
+            autoSize={{ minRows: 2, maxRows: 4 }}
+          />
+          <Button
+            type="primary"
+            icon={<SearchOutlined />}
+            onClick={handleTextToSql}
+            loading={sqlLoading}
+            style={{ height: 'auto' }}
+          >
+            查询
+          </Button>
+        </div>
+        <Space>
+          <Button size="small" onClick={() => setInputValue('查询所有活跃用户的数量')}>活跃用户数</Button>
+          <Button size="small" onClick={() => setInputValue('查询每个产品名称的订单总数和总金额')}>订单统计</Button>
+          <Button size="small" onClick={() => setInputValue('查询今天的新注册用户')}>今日新用户</Button>
+        </Space>
+      </Card>
+
+      {sqlResult && (
+        <Card title="查询结果">
+          {sqlResult.success ? (
+            <>
+              <Card size="small" type="inner" title="生成的SQL" style={{ marginBottom: 12 }}>
+                <code style={{ fontSize: 13 }}>{sqlResult.sql}</code>
+              </Card>
+              {sqlResult.data && sqlResult.data.length > 0 && (
+                <Card size="small" type="inner" title={`查询结果 (${sqlResult.total} 条)`}>
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                      <thead>
+                        <tr>
+                          {sqlResult.columns?.map(col => (
+                            <th key={col} style={{ border: `1px solid ${token.colorBorder}`, padding: '8px', background: token.colorBgContainer }}>
+                              {col}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sqlResult.data.slice(0, 50).map((row, i) => (
+                          <tr key={i}>
+                            {sqlResult.columns?.map(col => (
+                              <td key={col} style={{ border: `1px solid ${token.colorBorder}`, padding: '8px' }}>
+                                {String((row as Record<string, unknown>)[col] ?? '')}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              )}
+            </>
+          ) : (
+            <Card size="small" type="inner" title="错误信息">
+              <p style={{ color: '#ff4d4f' }}>{sqlResult.error}</p>
+              {sqlResult.sql && (
+                <pre style={{ background: token.colorBgContainer, padding: 8, borderRadius: 4 }}>
+                  {sqlResult.sql}
+                </pre>
+              )}
+            </Card>
+          )}
+        </Card>
+      )}
+    </div>
+  );
+
   return (
     <Layout style={{ height: 'calc(100vh - 112px)', background: token.colorBgContainer }}>
-      {/* 左侧会话列表 */}
       <Sider width={260} theme="light" style={{ borderRight: `1px solid ${token.colorBorder}`, display: 'flex', flexDirection: 'column' }}>
         <div style={{ padding: '16px' }}>
           <Button type="primary" icon={<PlusOutlined />} block onClick={createSession}>
             新建对话
           </Button>
         </div>
-        
+
         <div style={{ flex: 1, overflowY: 'auto' }}>
           <List
             dataSource={sessions}
             renderItem={(item) => (
               <List.Item
-                style={{ 
-                  padding: '12px 16px', 
-                  cursor: 'pointer', 
+                style={{
+                  padding: '12px 16px',
+                  cursor: 'pointer',
                   background: item.id === currentSessionId ? token.colorPrimaryBgHover : 'transparent',
                   borderBottom: `1px solid ${token.colorBorder}`
                 }}
@@ -130,33 +284,32 @@ const AIChat: React.FC = () => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
                   <Space>
                     <MessageOutlined />
-                    <span style={{ 
-                      overflow: 'hidden', 
-                      textOverflow: 'ellipsis', 
-                      whiteSpace: 'nowrap', 
-                      maxWidth: '140px' 
+                    <span style={{
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      maxWidth: '140px'
                     }}>
                       {item.title}
                     </span>
                   </Space>
-                  
-                  {/* 删除按钮 */}
+
                   <Popconfirm
                     title="确定删除该对话？"
                     onConfirm={(e) => {
-                      e?.stopPropagation(); // 阻止触发选中
+                      e?.stopPropagation();
                       deleteSession(item.id);
                     }}
                     onCancel={(e) => e?.stopPropagation()}
                     okText="确定"
                     cancelText="取消"
                   >
-                    <Button 
-                      type="text" 
-                      size="small" 
-                      icon={<DeleteOutlined />} 
-                      danger 
-                      onClick={(e) => e.stopPropagation()} 
+                    <Button
+                      type="text"
+                      size="small"
+                      icon={<DeleteOutlined />}
+                      danger
+                      onClick={(e) => e.stopPropagation()}
                     />
                   </Popconfirm>
                 </div>
@@ -166,75 +319,16 @@ const AIChat: React.FC = () => {
         </div>
       </Sider>
 
-      {/* 右侧聊天区 */}
       <Content style={{ display: 'flex', flexDirection: 'column' }}>
-        {currentSession ? (
-          <>
-            {/* 消息列表 */}
-            <div 
-              ref={chatBoxRef}
-              style={{ flex: 1, padding: '24px', overflowY: 'auto', background: token.colorBgContainer }}
-            >
-              {currentSession.messages.map((msg) => (
-                <div 
-                  key={msg.id} 
-                  style={{ marginBottom: '16px', textAlign: msg.role === 'user' ? 'right' : 'left' }}
-                >
-                  <Card 
-                    size="small" 
-                    style={{ 
-                      display: 'inline-block', 
-                      maxWidth: '70%',
-                      background: msg.role === 'user' ? token.colorPrimary : token.colorBgContainer,
-                      color: msg.role === 'user' ? '#fff' : token.colorText,
-                      borderRadius: '12px',
-                      textAlign: 'left'
-                    }}
-                  >
-                    {msg.role === 'assistant' && loading && !msg.content ? (
-                      <Spin size="small" />
-                    ) : (
-                      <pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontFamily: 'inherit' }}>
-                        {msg.content}
-                      </pre>
-                    )}
-                  </Card>
-                </div>
-              ))}
-            </div>
-
-            {/* 输入区 */}
-            <div style={{ padding: '16px', borderTop: `1px solid ${token.colorBorder}`, background: token.colorBgContainer }}>
-              {/* 快捷模板按钮 */}
-              <Space style={{ marginBottom: '12px' }}>
-                <Button icon={<FileTextOutlined />} onClick={() => handleTemplate('report')}>生成周报</Button>
-                <Button icon={<MailOutlined />} onClick={() => handleTemplate('email')}>邮件回复</Button>
-                <Button icon={<BulbOutlined />} onClick={() => handleTemplate('idea')}>文案创意</Button>
-              </Space>
-              <div style={{ display: 'flex', gap: '12px' }}>
-                <TextArea
-                  value={inputValue}
-                  onChange={(e) => setInputValue(e.target.value)}
-                  placeholder="请输入..."
-                  autoSize={{ minRows: 2, maxRows: 4 }}
-                  onPressEnter={(e) => {
-                    if (!e.shiftKey) {
-                      e.preventDefault();
-                      handleSend();
-                    }
-                  }}
-                />
-                <Button type="primary" icon={<SendOutlined />} onClick={handleSend} loading={loading} style={{ height: 'auto' }}>
-                  发送
-                </Button>
-              </div>
-            </div>
-          </>
-        ) : (
-          <div style={{ flex: 1, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-            <Empty description="请选择或创建一个对话" />
-          </div>
-        )}
+        <Tabs
+          activeKey={activeTab}
+          onChange={setActiveTab}
+          style={{ padding: '0 24px' }}
+          items={[
+            { key: 'chat', label: '智能对话', children: renderChatArea() },
+            { key: 'sql', label: '数据查询', children: renderSqlQuery() },
+          ]}
+        />
       </Content>
     </Layout>
   );

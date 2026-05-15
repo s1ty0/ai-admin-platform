@@ -1,17 +1,49 @@
-// vite.config.ts
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      // 将 /api/zhipu 开头的请求代理到智谱 AI 官方地址
-      '/api/zhipu': {
-        target: 'https://open.bigmodel.cn',
+      '/api/auth': {
+        target: 'http://localhost:3001',
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api\/zhipu/, '/api/paas/v4'),
+      },
+      '/api/users': {
+        target: 'http://localhost:3001',
+        changeOrigin: true,
+      },
+      '/api/dashboard': {
+        target: 'http://localhost:3001',
+        changeOrigin: true,
+      },
+      '/api/orders': {
+        target: 'http://localhost:3001',
+        changeOrigin: true,
+      },
+      '/api/documents': {
+        target: 'http://localhost:3001',
+        changeOrigin: true,
+      },
+      '/api/ai': {
+        target: 'http://localhost:3001',
+        changeOrigin: true,
+      },
+      '/api/health': {
+        target: 'http://localhost:3001',
+        changeOrigin: true,
+      },
+    },
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+          'vendor-antd': ['antd', '@ant-design/icons'],
+          'vendor-echarts': ['echarts', 'echarts-for-react'],
+          'vendor-utils': ['axios', 'zustand', 'i18next', 'react-i18next'],
+        },
       },
     },
   },
